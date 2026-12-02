@@ -35,12 +35,11 @@ jobs:
       - name: "Prueba 1: la app abre sin errores"
         run: node pruebas/carga.mjs
 
-  publicar:
+  # Empaquetar y publicar van en trabajos separados: si van juntos, a veces GitHub todavía no "ve" el paquete
+  # recién subido y falla con 'No artifacts named "github-pages" were found' (falla conocida de GitHub, dic 2026).
+  empaquetar:
     needs: pruebas
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Juntar solo los archivos de la app
@@ -48,5 +47,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  publicar:
+    needs: empaquetar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
