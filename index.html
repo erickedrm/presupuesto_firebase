@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Mi Presupuesto</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -771,6 +771,7 @@ details.adv>.card{border:0;padding:0 0 16px;border-radius:0}
   .wrap{max-width:1120px;padding:22px 32px 60px}
 }
 @media (max-width:560px){
+  .tabs{overflow:visible}
   .tab.addtab{background:transparent;color:var(--accent);font-weight:600;margin:0}
   .addtab i{display:grid;place-items:center;width:54px;height:46px;border-radius:16px;background:var(--accent);color:var(--accent-ink);margin:-20px 0 0;box-shadow:0 6px 16px rgba(42,120,214,.35)}
   .addtab i svg{width:24px;height:24px}
@@ -779,6 +780,20 @@ details.adv>.card{border:0;padding:0 0 16px;border-radius:0}
 }
 .btn svg{width:16px;height:16px;vertical-align:-3px;flex:none}
 @media (min-width:1000px){ #catList{display:grid;grid-template-columns:1fr 1fr;column-gap:22px} }
+/* v18b: ventana de agregar en modo Ahorro (verde, como el demo) */
+.modal.sv .quick button.on{background:var(--save);color:#fff}
+.modal.sv #mSave{background:var(--save);border-color:var(--save);color:#fff}
+.modal.sv #mSaveMore{color:var(--save)}
+.modal.sv #mTipo button.on,.modal.sv #mAhOp button.on{color:var(--save)}
+.modal.sv .form input.amount:focus{outline-color:var(--save)}
+.modal.sv #mAhHint{color:var(--save)}
+@media (max-width:560px){
+  /* botones siempre visibles abajo de la hoja, aunque esté el teclado */
+  .backdrop .modal .actions{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));z-index:2;background:var(--surface);margin:12px -20px 0;padding:10px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border);flex-wrap:nowrap}
+  #modalBg .actions .btn{flex:1;min-height:46px}
+  #modalBg #mCancel{display:none}
+  #modalBg #mDel,#modalBg #mDup{flex:0 0 auto}
+}
 .setup{text-align:left;margin-top:8px}
 .setup .actions{justify-content:flex-start}
 #impLink,#invMail{width:100%;background:var(--raised);border:1px solid var(--border);border-radius:8px;padding:7px 9px;min-width:0;color:var(--ink)}
@@ -3482,6 +3497,8 @@ function renderMetaTable(){
 
 // ---------- modal ----------
 let editing=null, mTipo='Gasto', mAhOp='apartar';
+// celular/tableta: el teclado no se abre solo (tapaba las opciones); se abre al tocar el monto
+const tactil = () => matchMedia('(pointer:coarse)').matches;
 // en la ventana: Gasto (sin ahorro), Ingreso, o Ahorro (categorías del grupo Ahorro; apartar = Gasto, sacar = Ingreso)
 const tipoUI = m => isAhCat(m.cat) ? 'Ahorro' : m.tipo;
 const catsDe = t => t==='Ahorro' ? ahCats() : t==='Ingreso' ? S.cats.filter(c=>c.tipo==='Ingreso') : S.cats.filter(c=>c.tipo!=='Ingreso' && c.grupo!=='Ahorro');
@@ -3511,6 +3528,9 @@ function setTipo(t, sel, op){
   $$('#mTipo button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   $$('#mAhOp button').forEach(b=>b.classList.toggle('on',b.dataset.o===mAhOp));
   const ah=t==='Ahorro'; $('#mAhWrap').classList.toggle('hidden',!ah);
+  $('#modalBg .modal').classList.toggle('sv',ah); $('#mDesc').closest('label').classList.toggle('hidden',ah);
+  $('#mSave').textContent = ah ? (mAhOp==='sacar'?'Sacar':'Apartar') : 'Guardar';
+  $('#mSaveMore').textContent = ah ? (mAhOp==='sacar'?'Sacar y otro':'Apartar y otro') : 'Guardar y otro';
   $('#mCatLbl').textContent = ah ? (mAhOp==='sacar'?'¿De qué meta?':'¿Para qué meta?') : 'Categoría';
   $('#mAhHint').textContent = mAhOp==='sacar' ? 'Lo que saques regresa a tu dinero libre y se resta de la meta.' : 'No cuenta como gasto: se aparta de tu dinero libre y se suma a la meta.';
   $('#mDesc').placeholder = ah ? 'Opcional, ej. ahorro de la quincena' : 'ej. Rappi, HEB, gasolina…';
@@ -3545,7 +3565,7 @@ function fillFreq(show){
   box.append(...top.map(({m})=>el('button',{type:'button',title:`${m.cat} · ${metLbl(m)}`,text:`${m.desc} ${money.format(m.monto)}`,onclick:e=>{
     setTipo(tipoUI(m),m.cat,m.tipo==='Ingreso'?'sacar':'apartar'); setMet(metVal(m.metodo,m.tarjeta)); $('#mDesc').value=m.desc; $('#mMonto').value=m.monto; msiUI();
     box.querySelectorAll('button').forEach(b=>b.classList.remove('on')); e.currentTarget.classList.add('on');
-    $('#mMonto').focus(); $('#mMonto').select(); }})));
+    if(!tactil()){ $('#mMonto').focus(); $('#mMonto').select(); } }})));
 }
 // Gasto compartido y periodo del recibo (solo gastos). mReemb = quiénes ya te pagaron, mientras editas
 let mReemb=[], mRec='';   // mRec = llave del pago recurrente que registra este movimiento
@@ -3684,7 +3704,7 @@ function openModal(m, pre){
   $('#mErr').textContent='';
   fillDescList(); fillFreq(!m && (!Object.keys(pre).length || pre.catchup)); advUI();
   $('#tagList').replaceChildren(...[...new Set(S.movs.flatMap(x=>x.tags||[]))].map(t=>el('option',{value:t})));
-  $('#modalBg').classList.add('open'); setTimeout(()=>{ $('#mMonto').focus(); $('#mMonto').select(); },30);
+  $('#modalBg').classList.add('open'); if(!tactil()) setTimeout(()=>{ $('#mMonto').focus(); $('#mMonto').select(); },30);
 }
 function closeModal(){ hideBg($('#modalBg')); editing=null; }
 async function saveModal(more){
@@ -3714,7 +3734,7 @@ async function saveModal(more){
   let guardado = editing;
   if(editing) Object.assign(editing,data); else S.movs.push(guardado={id:S.nextId++,...data,comp:[],alta:today()});
   FX.flash=guardado; setTimeout(()=>{ if(FX.flash===guardado) FX.flash=null; },1700);
-  if(!more) closeModal(); else { $('#mMonto').value=''; $('#mDesc').value=''; $('#mTags').value=''; mReemb=[]; mRec=''; $('#mRepeat').value=''; recUI(); shareUI(); fillFreq(true); $('#mMonto').focus(); }
+  if(!more) closeModal(); else { $('#mMonto').value=''; $('#mDesc').value=''; $('#mTags').value=''; mReemb=[]; mRec=''; $('#mRepeat').value=''; recUI(); shareUI(); fillFreq(true); if(!tactil()) $('#mMonto').focus(); }
   buzz();
   await changed();
   if(meta && antes<meta.objetivo && metaAcum(meta.nombre)>=meta.objetivo){ confeti(); toast(`¡Cumpliste tu meta “${meta.nombre}”!`); return; }
