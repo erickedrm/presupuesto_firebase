@@ -755,7 +755,7 @@ details.adv>.card{border:0;padding:0 0 16px;border-radius:0}
 @media (max-width:860px){
   .rgrid{display:flex;flex-direction:column;gap:14px;align-items:stretch}
   .rcol{display:contents}
-  #hero{order:1}#nudge{order:2}#pendCard{order:3}#catCard{order:4}#metasCard{order:5}#recentCard{order:6}#cobCard{order:7}
+  #hero{order:1}#nudge{order:2}#pendCard{order:3}#tcCard{order:4}#catCard{order:5}#metasCard{order:6}#recentCard{order:7}#cobCard{order:8}
   .hero2{background:transparent;border:0;padding:4px 4px 2px}
 }
 @media (min-width:1000px){
@@ -794,6 +794,7 @@ details.adv>.card{border:0;padding:0 0 16px;border-radius:0}
   #modalBg #mCancel{display:none}
   #modalBg #mDel,#modalBg #mDup{flex:0 0 auto}
 }
+.isdis{opacity:.45}
 .setup{text-align:left;margin-top:8px}
 .setup .actions{justify-content:flex-start}
 #impLink,#invMail{width:100%;background:var(--raised);border:1px solid var(--border);border-radius:8px;padding:7px 9px;min-width:0;color:var(--ink)}
@@ -884,12 +885,13 @@ details.adv>.card{border:0;padding:0 0 16px;border-radius:0}
         <div class="card" id="pendCard">
           <div class="cardhead"><h2>Pendiente <span class="pbadge hidden" id="pendBadge"></span></h2><button class="btn small hidden" id="pendAll"></button><button class="btn small ghost" id="recEdit">Editar</button></div>
           <div id="pendList"></div>
-          <div class="hidden" id="tcWrap">
-            <div class="subh">Tarjeta</div>
-            <div id="tcRows"></div>
-            <button type="button" class="psec" id="tcMore" aria-expanded="false"><b>Detalle de la tarjeta</b></button>
-            <div class="pbox" id="tcBox" hidden><div id="tcList"></div><p class="sub" id="tcSub" style="margin:6px 0 0"></p></div>
-          </div>
+        </div>
+        <div class="card hidden" id="tcCard">
+          <div class="cardhead"><h2>Tarjeta de crédito</h2></div>
+          <p class="sub" style="margin:-4px 0 6px">Tus compras con tarjeta ya cuentan en lo que gastaste. Aquí ves cuánto pagarle al banco y cuándo.</p>
+          <div id="tcRows"></div>
+          <button type="button" class="psec" id="tcMore" aria-expanded="false"><b>Ver detalle por corte</b></button>
+          <div class="pbox" id="tcBox" hidden><div id="tcList"></div><p class="sub" id="tcSub" style="margin:6px 0 0"></p></div>
         </div>
         <div class="card hidden" id="cobCard">
           <div class="cardhead"><h2>Cuentas con amigos</h2><span class="sub" id="cobTot" style="margin:0"></span><button class="btn small ghost" id="cobAdd" title="Anotar un préstamo o una deuda">+ Préstamo</button></div>
@@ -1608,6 +1610,9 @@ function loadData(hojas){
   movs.forEach(m=>{ if(!cats.some(c=>c.nombre===m.cat)) cats.push({nombre:m.cat,tipo:m.tipo,grupo:m.tipo==='Ingreso'?'Ingreso':'Gusto',mensual:0,anual:0,nota:''}); });
   // sin hoja "Recurrentes" todavía: las categorías marcadas como "Fijo" (versión anterior) se pasan a pagos recurrentes
   S.migrated = !recs && cats.some(c=>c.fijo);
+  // cada apartado de ahorro es una meta (sin límite si no tiene objetivo) y cada meta tiene su apartado
+  cats.filter(c=>c.tipo!=='Ingreso' && c.grupo==='Ahorro' && !metas.some(m=>m.nombre===c.nombre)).forEach(c=>metas.push({nombre:c.nombre,objetivo:0,fecha:null}));
+  metas.filter(m=>!cats.some(c=>c.nombre===m.nombre)).forEach(m=>cats.push({nombre:m.nombre,tipo:'Gasto',grupo:'Ahorro',mensual:0,anual:0,nota:'Meta de ahorro',fijo:false}));
   S.movs=movs; S.cats=cats; S.cfg=cfg; S.metas=metas; S.nextId=id; S.tarjetas=tarjetas; S.deudas=deudas; S.alias=alias; S.sinGasto=sinGasto; S.correos=correos; S.recs=recs || migrarFijos(cats,movs); S.ver++;
   document.body.classList.toggle('simple', simple());
 }
@@ -2217,8 +2222,8 @@ function salud(i=S.P){
 function miniUpd(){
   const x=alcance(); $('#miniP').textContent=labelOf(S.P);
   const v=$('#miniV'), cur=x.cur && x.mode!=='noinc';
-  $('#miniK').textContent = !cur ? 'Gastado' : x.mode==='neg' ? (x.pasado?'Te pasaste':'Te faltan') : 'Al día';
-  v.textContent = !cur ? money.format(x.t.gasto) : x.mode==='neg' ? money.format(-x.libre) : money.format(x.dia);
+  $('#miniK').textContent = !cur ? 'Gastado' : x.mode==='neg' ? (x.pasado?'Te pasaste':'Te faltan') : 'Te quedan';
+  v.textContent = !cur ? money.format(x.t.gasto) : x.mode==='neg' ? money.format(-x.libre) : money.format(x.libre);
   v.className = cur && x.mode==='neg' ? 'neg' : '';
 }
 // Cuánto te alcanza (v18): lo que ya te entró − lo que gastaste − lo que apartaste − pagos fijos que faltan
@@ -2295,12 +2300,12 @@ function renderKpis(){
     return;
   }
   const {mode,libre,dias}=x;
-  kids.push(el('div',{class:'hl',text: mode==='neg' ? 'Este periodo' : mode==='est' ? 'Te alcanzaría para el día a día' : 'Para el día a día te alcanza'}));
+  kids.push(el('div',{class:'hl',text: mode==='neg' ? 'Este periodo' : mode==='est' ? `Te quedarían libres hasta el ${fin}` : `Te quedan libres hasta el ${fin}`}));
   kids.push(mode==='neg' ? el('div',{class:'hv neg',text:`${x.pasado?'Te pasaste':'Te faltan'} ${money.format(-libre)}`})
-    : el('div',{class:'hv'+(mode==='est'?' est':'')},money.format(x.dia),el('small',{text:'diarios'})));
+    : el('div',{class:'hv'+(mode==='est'?' est':'')},money.format(libre)));
   kids.push(mode==='neg' ? (x.pasado ? el('div',{class:'hs'},'Ya no queda dinero libre hasta el ',el('b',{text:fin}),'.')
       : el('div',{class:'hs'},'Tus pagos fijos y tu ahorro suman más de lo que te entra hasta el ',el('b',{text:fin}),'.'))
-    : el('div',{class:'hs'},'Te quedan ',el('b',{text:money.format(libre)}),` libres hasta el ${fin} (${dias} día${dias>1?'s':''})`));
+    : el('div',{class:'hs'},'Unos ',el('b',{text:`${money.format(x.dia)} al día`}),` · ${dias} día${dias>1?'s':''} para el cierre`));
   if(x.budG>0){
     const pct=t.gasto/x.budG, cls=pct>1?'neg':pct>x.pe+0.12?'warn':null;
     kids.push(el('div',{class:'hprog'},
@@ -2308,7 +2313,7 @@ function renderKpis(){
         el('i',{class:cls,style:{width:Math.min(100,pct*100)+'%'}}), el('div',{class:'htoday',style:{left:x.pe*100+'%'}},el('span',{text:'hoy'}))),
       el('div',{class:'hplbl'},el('span',{text:`Gastado ${money.format(t.gasto)}`}),el('span',{text:`de ${money.format(x.budG)} del periodo`}))));
   }
-  if(mode==='ok' && x.porLlegar) kids.push(hnote('', 'clock', 'Aún no llegan ',el('b',{text:money.format(x.porLlegar)}),' de tus ingresos. Cuando lleguen te alcanzará ',el('b',{text:`${money.format(x.libreE/dias)} diarios`}),'.'));
+  if(mode==='ok' && x.porLlegar) kids.push(hnote('', 'clock', 'Aún no llegan ',el('b',{text:money.format(x.porLlegar)}),' de tus ingresos. Cuando lleguen te quedarán ',el('b',{text:money.format(x.libreE)}),' libres.'));
   if(mode==='est') kids.push(hnote('', 'clock', 'Cuenta con ',el('b',{text:money.format(x.porLlegar)}),' que aún no te llegan. Con lo que ya tienes no alcanza para tus pagos fijos.'));
   if(mode==='neg') kids.push(x.pasado ? hnote('neg', 'alert', 'Para no endeudarte, evita gastos que no sean necesarios hasta el ',el('b',{text:fin}),'.')
     : hnote('neg', 'alert', 'Revisa si puedes mover algún pago o apartar menos este periodo. Toca abajo para ver la cuenta.'));
@@ -2431,7 +2436,7 @@ function renderPending(){
   const ya=rows.filter(o=>o.m), toca=rows.filter(o=>!o.m && o.fecha<=lim), prox=rows.filter(o=>!o.m && o.fecha>lim);
   const row = o => {
     const inc=recTipo(o.r)==='Ingreso', m=o.m, d=dayDiff(td,o.fecha);
-    const cuando = m ? `registrado el ${shortDate(m.fecha)}`
+    const cuando = m ? `${inc?'llegó':'pagado'} el ${shortDate(m.fecha)}`
       : d<0 ? `${inc?'debió llegar':'venció'} el ${shortDate(o.fecha)}`
       : d===0 ? 'hoy' : d===1 ? 'mañana'
       : `${o.r.cada==='Año'?'anual · ':''}${d<=AVISO_DIAS?`en ${d} días · `:''}${DIAS[o.fecha.getDay()]} ${shortDate(o.fecha)}`;
@@ -2457,9 +2462,9 @@ function renderPending(){
   fill(box,
     toca.length ? toca.map(row) : el('div',{class:'empty',
       text:(cur?'Nada pendiente estos días':'Nada pendiente en este periodo')+(sig?`. Lo próximo: ${sig.r.nombre}, el ${shortDate(sig.fecha)}.`:'.')}),
-    sec('prox','Próximos',prox), sec('reg','Registrados',ya));
+    sec('prox','Próximos',prox), sec('reg','Ya pagados',ya));
   if(toca.length>1){
-    all.classList.remove('hidden'); all.textContent=`Registrar ${toca.length}`;
+    all.classList.remove('hidden'); all.textContent=`Marcar los ${toca.length}`;
     all.onclick=()=>{
       if(!all.dataset.armed){ all.dataset.armed='1'; all.textContent=`¿Seguro? ${toca.length} movimientos`; return; }
       recRegistrar(toca);
@@ -2468,7 +2473,7 @@ function renderPending(){
 }
 // Tarjetas: total por corte (incluye cuotas MSI), fecha límite de pago y MSI que faltan; una sección por tarjeta
 function renderTC(){
-  const card=$('#tcWrap'), box=$('#tcList');
+  const card=$('#tcCard'), box=$('#tcList');
   if(simple() || !S.movs.some(isTC)){ card.classList.add('hidden'); return; }
   card.classList.remove('hidden'); box.replaceChildren();
   // resumen: lo que hay que pagar de cada tarjeta (corte cerrado) y lo que lleva el corte en curso
@@ -2476,12 +2481,16 @@ function renderTC(){
   S.tarjetas.forEach(tj=>{
     const ci=tjIdx(td0,tj), nm=S.tarjetas.length>1?tj.nombre:'Tarjeta de crédito';
     const pg=tcCorte(tj,ci-1).tot, due=tjDue(ci-1,tj), left=dayDiff(td0,due);
-    if(pg>0 && left>=0) filas.push(el('div',{class:'pend tcrow',onclick:()=>$('#tcMore').click()},
-      el('div',{class:'pl'},el('span',{class:'pn',text:nm}),el('span',{class:'pd'+(left<=3?' late':''),text:`Paga antes del ${DIAS[due.getDay()]} ${shortDate(due)} · ${left===0?'¡hoy!':left===1?'mañana':`faltan ${left} días`}`})),
+    const pre=S.tarjetas.length>1?`${tj.nombre}: `:'', ini0=new Date(tjEnd(ci-2,tj)); ini0.setDate(ini0.getDate()+1);
+    const fin0=tjEnd(ci-1,tj), ini1=new Date(fin0); ini1.setDate(ini1.getDate()+1);
+    if(pg>0 && left>=0) filas.push(el('div',{class:'pend tcrow'},
+      el('div',{class:'pl'},el('span',{class:'pn',text:`${pre}Pagar antes del ${DIAS[due.getDay()]} ${shortDate(due)}`}),
+        el('span',{class:'pd'+(left<=3?' late':''),text:`${left===0?'¡Es hoy!':left===1?'Es mañana':`Faltan ${left} días`} · compras del ${shortDate(ini0)} al ${shortDate(fin0)}`})),
       el('span',{class:'pa',text:money.format(pg)})));
     const cu=tcCorte(tj,ci).tot;
-    if(cu>0) filas.push(el('div',{class:'pend tcrow',onclick:()=>$('#tcMore').click()},
-      el('div',{class:'pl'},el('span',{class:'pn',text:S.tarjetas.length>1?`${tj.nombre} · corte en curso`:'Corte en curso'}),el('span',{class:'pd',text:`cierra el ${shortDate(tjEnd(ci,tj))}`})),
+    if(cu>0) filas.push(el('div',{class:'pend tcrow'},
+      el('div',{class:'pl'},el('span',{class:'pn',text:`${pre}Llevas para el siguiente pago`}),
+        el('span',{class:'pd',text:`Compras desde el ${shortDate(ini1)}; se paga el ${shortDate(tjDue(ci,tj))}`})),
       el('span',{class:'pa',text:money.format(cu)})));
   });
   fill($('#tcRows'),...filas);
@@ -2491,7 +2500,7 @@ function renderTC(){
     const mine=list.filter(m=>tjOf(m)===t);
     if(multi && !mine.length) return;
     const ci=tjIdx(rangeOf(S.P)[1],t);
-    if(multi) box.append(el('div',{class:'tjname',text:'💳 '+t.nombre}));
+    if(multi) box.append(el('div',{class:'tjname',text:t.nombre}));
     [ci-1, ci].forEach(i=>{
       const end=tjEnd(i,t), due=tjDue(i,t), ini=new Date(tjEnd(i-1,t)); ini.setDate(ini.getDate()+1);
       const {tot,msi}=tcCorte(t,i,mine);
@@ -2506,7 +2515,7 @@ function renderTC(){
         + (!open && tot>0 && qs.length>1 ? ` (${money.format(tot/qs.length)} de cada ${quin?'una':'uno'})` : '');
       box.append(el('div',{class:'tc'+(open?' now':'')},
         el('div',{class:'tl'},el('b',{text:`${open?'Corte actual':'Corte'} ${shortDate(ini)} – ${shortDate(end)}`}),
-          el('span',{}, !open && left>=0 && left<=5 ? el('span',{class:'warntag',text:'⚠ '}) : null, st, msi?` · incluye ${money.format(msi)} de MSI`:''),
+          el('span',{}, st, msi?` · incluye ${money.format(msi)} de MSI`:''),
           qt ? el('span',{class:'tq',text:qt}) : null),
         el('div',{class:'ta',text:money.format(tot)})));
     });
@@ -2750,6 +2759,9 @@ function renderCats(){
   let rows=S.cats.filter(c=>c.tipo!=='Ingreso' && c.grupo!=='Ahorro').map(c=>({c,bud:catBudget(c),spent:t.byCat[c.nombre]||0}))
     .filter(r=>(r.bud>0 || r.spent>0) && !(r.bud>0 && recBud(r.c)>=r.bud-0.5 && r.spent<=r.bud+0.5));
   if(S.selGroup) rows=rows.filter(r=>r.c.grupo===S.selGroup);
+  // de rojo a azul: te pasaste, cerca del límite, el resto por % usado; sin presupuesto al final
+  const pct=r=>r.bud>0 ? r.spent/r.bud : -1;
+  rows.sort((x,y)=>pct(y)-pct(x) || y.spent-x.spent);
   const list=$('#catList'), more=$('#catAll'); list.replaceChildren();
   if(!rows.length){ more.classList.add('hidden'); list.append(el('div',{class:'empty',text:'Pon un presupuesto a tus categorías en la pestaña Presupuesto.'})); return; }
   const N=5, largo=sm() && rows.length>N+1;
@@ -3132,7 +3144,8 @@ function renderPres(){
   $('#budLine').replaceChildren('Gastos ',el('b',{text:money.format(gas)}),pc(gas),' · Ahorro ',el('b',{text:money.format(aho)}),pc(aho));
   const used=new Set([...S.movs.map(m=>m.cat),...S.recs.map(r=>r.cat)]);
   const sp=simple();   // modo sencillo: solo nombre y cuánto al mes
-  const rows=S.cats.map((c,ix)=>({
+  // las metas de ahorro no son categorías: se editan en "Metas de ahorro"
+  const rows=S.cats.map((c,ix)=>({c,ix})).filter(({c})=>c.grupo!=='Ahorro' || c.tipo==='Ingreso').map(({c,ix})=>({
     name:c.nombre, title:'Categoría',
     sub: c.tipo==='Ingreso' ? 'Ingreso' : sp ? '' : [c.grupo, c.anual?`${money.format(c.anual)} al año`:'', c.nota].filter(Boolean).join(' · '),
     amt: c.mensual ? money.format(c.mensual) : c.anual ? money.format(c.anual/12) : '—',
@@ -3150,13 +3163,22 @@ function catCtl(c, ix, used, sp){
   const f=[['Nombre',el('input',{type:'text',value:c.nombre,onchange:e=>upd('nombre',e.target.value)}),
     sp&&c.tipo==='Ingreso'&&!sm()?el('div',{class:'c-sub',style:{display:'block',padding:'0 10px'},text:'ingreso'}):null]];
   if(!sp) f.push(['Tipo',el('select',{onchange:e=>upd('tipo',e.target.value)},...['Gasto','Ingreso'].map(t=>el('option',{selected:t===c.tipo,text:t})))],
-    ['Grupo',el('select',{onchange:e=>upd('grupo',e.target.value),disabled:c.tipo==='Ingreso'},...(c.tipo==='Ingreso'?['Ingreso']:GRUPOS).map(g=>el('option',{selected:g===c.grupo,text:g})))]);
+    ['Grupo',el('select',{onchange:e=>upd('grupo',e.target.value),disabled:c.tipo==='Ingreso'},...(c.tipo==='Ingreso'?['Ingreso']:GRUPOS.filter(g=>g!=='Ahorro')).map(g=>el('option',{selected:g===c.grupo,text:g})))]);
   f.push([sp?'Al mes':'Al mes (mensual)',el('input',{type:'number',class:'money',min:0,step:'any',inputmode:'decimal',value:c.mensual||'',placeholder:c.anual?`(${Math.round(c.anual/12)})`:'0',onchange:e=>upd('mensual',num(e.target.value))})]);
   if(!sp) f.push(['Al año (anual)',el('input',{type:'number',class:'money',min:0,step:'any',inputmode:'decimal',value:c.anual||'',placeholder:'—',onchange:e=>upd('anual',num(e.target.value))})],
     ['Nota',el('input',{type:'text',value:c.nota||'',onchange:e=>upd('nota',e.target.value)})]);
-  return {f, del:{dis:used.has(c.nombre), title:used.has(c.nombre)?'Tiene movimientos o pagos recurrentes: no se puede borrar (puedes renombrarla)':'Borrar categoría',
+  return {f, del:{dis:used.has(c.nombre), title:used.has(c.nombre)?usoTxt(c.nombre,'esta categoría')+' Puedes cambiarle el nombre, o pasar lo que tiene a otra categoría y luego borrarla.':'Borrar categoría',
     fn:()=>{ S.cats.splice(ix,1); if(S.selCat===c.nombre) S.selCat=null; changed(); }}};
 }
+// por qué no se puede borrar: cuántos movimientos y pagos fijos la usan
+function usoTxt(nombre, que){
+  const nm=S.movs.filter(m=>m.cat===nombre).length, nr=S.recs.filter(r=>r.cat===nombre).length;
+  const partes=[nm?`${nm} movimiento${nm>1?'s':''}`:'', nr?`${nr} pago${nr>1?'s':''} recurrente${nr>1?'s':''}`:''].filter(Boolean);
+  return `No se puede borrar ${que}: la usa${partes.length>1||nm>1||nr>1?'n':''} ${yJoin(partes)}.`;
+}
+// botón de borrar: si está bloqueado se ve apagado y al tocarlo explica por qué
+const delBtn = (d, cls, txt, fn) => el('button',{class:cls+(d.dis?' isdis':''),title:d.title,'aria-disabled':d.dis?'true':null,text:txt,
+  onclick:()=>d.dis ? toast(d.title,true) : fn()});
 // Tabla editable (compu) o lista que se toca para editar en una hoja (celular)
 // rows: [{name, sub, amt, dim, title, build:()=>({f:[[etiqueta, control, extra]], del:{dis,title,fn}, extra})}]
 function ctlBox(box, rows, heads, empty, style){
@@ -3171,7 +3193,7 @@ function ctlBox(box, rows, heads, empty, style){
     el('thead',{},el('tr',{},...heads.map(h=>el('th',{class:h.money?'money':null,text:h.t??h})),el('th'))),
     el('tbody',{},rows.map(r=>{ const b=r.build();
       return el('tr',{style:r.dim?{opacity:.5}:null},...b.f.map(x=>el('td',{style:x[3]||null},x[1],x[2]||null)),
-        el('td',{style:{whiteSpace:'nowrap'}},b.extra||null,b.del?el('button',{class:'btn small ghost danger',title:b.del.title,disabled:b.del.dis,text:'✕',onclick:b.del.fn}):null)); }))));
+        el('td',{style:{whiteSpace:'nowrap'}},b.extra||null,b.del?delBtn(b.del,'btn small ghost danger','✕',b.del.fn):null)); }))));
 }
 // hoja para editar una fila (celular): los cambios se guardan al momento, igual que en la tabla
 let EDIT=null;
@@ -3183,9 +3205,10 @@ function fillEdit(){
     el('div',{class:'form'},...b.f.map(([l,n,x])=> n.type==='checkbox' ? el('label',{class:'full chkrow'},n,el('span',{text:l}))
       : el('label',{class:'full'},l,n.tagName==='SPAN'?el('div',{style:{fontSize:'15px',color:'var(--ink)'}},n):n,x||null))),
     el('div',{class:'actions'},
-      b.del?el('button',{class:'btn danger',title:b.del.title,disabled:b.del.dis,text:'Eliminar',onclick:()=>{ close(); b.del.fn(); buzz(); }}):null,
+      b.del?delBtn(b.del,'btn danger','Eliminar',()=>{ close(); b.del.fn(); buzz(); }):null,
       b.extra||null, el('span',{class:'spacer'}),
-      el('button',{class:'btn primary',text:'Listo',onclick:close})));
+      el('button',{class:'btn primary',text:'Listo',onclick:close})),
+    b.del?.dis ? el('p',{class:'sub',style:{margin:'10px 0 0'},text:b.del.title}) : null);
 }
 $('#eBody').addEventListener('change',e=>{ if(e.target.tagName==='SELECT' || e.target.type==='checkbox') setTimeout(fillEdit,0); });
 $('#eBg').addEventListener('mousedown',e=>{ if(e.target.id==='eBg') hideBg($('#eBg')); });
@@ -3475,7 +3498,8 @@ function addRec(){
 }
 const metaAcum = nombre => ahNeto(nombre);
 function metaCtl(mt, ix){
-  const acum=metaAcum(mt.nombre);
+  const acum=metaAcum(mt.nombre), cat=catByName(mt.nombre), usada=S.movs.some(m=>m.cat===mt.nombre) || S.recs.some(r=>r.cat===mt.nombre);
+  const sug=cat?ahSug(cat):0, sugTxt=sug>0?`(${Math.round(sug)})`:'0';
   const upd=(k,v)=>{
     if(k==='nombre'){ v=v.trim(); if(!v||S.metas.some((o,j)=>j!==ix&&o.nombre===v)||(v!==mt.nombre&&catByName(v))){ toast('Ese nombre está vacío o ya existe',true); render(); return; }
       const c=catByName(mt.nombre); if(c) c.nombre=v; S.movs.forEach(m=>{ if(m.cat===mt.nombre) m.cat=v; }); if(S.selCat===mt.nombre) S.selCat=v; }
@@ -3484,14 +3508,16 @@ function metaCtl(mt, ix){
     ['Meta',el('input',{type:'text',value:mt.nombre,onchange:e=>upd('nombre',e.target.value)})],
     ['Objetivo',el('input',{type:'number',class:'money',min:0,step:'any',inputmode:'decimal',value:mt.objetivo||'',placeholder:'Sin límite',onchange:e=>upd('objetivo',num(e.target.value))})],
     ['Fecha límite',el('input',{type:'date',value:mt.fecha?isoDate(mt.fecha):'',onchange:e=>upd('fecha',parseDate(e.target.value))})],
+    ['Apartar al mes',el('input',{type:'number',class:'money',min:0,step:'any',inputmode:'decimal',value:cat?.mensual||'',placeholder:sugTxt,title:'Cuánto quieres apartar cada mes (vacío = lo que pida la meta)',onchange:e=>{ if(cat){ cat.mensual=num(e.target.value); changed(); } }})],
     ['Ahorrado',el('span',{text:money.format(acum)}),null,{textAlign:'right',whiteSpace:'nowrap'}]],
-    del:{dis:false,title:'Quitar la meta (la categoría y sus movimientos se quedan)',fn:()=>{ S.metas.splice(ix,1); changed(); }}};
+    del:{dis:usada, title:usada?usoTxt(mt.nombre,'esta meta')+' Si ya no la usas, saca el dinero que quede y cámbiale el nombre para otra meta.':'Borrar meta',
+      fn:()=>{ S.metas.splice(ix,1); const k=S.cats.findIndex(c=>c.nombre===mt.nombre && c.grupo==='Ahorro'); if(k>=0) S.cats.splice(k,1); changed(); }}};
 }
 function renderMetaTable(){
   const rows=S.metas.map((mt,ix)=>({name:mt.nombre, title:'Meta de ahorro',
     sub:`ahorrado ${money.format(metaAcum(mt.nombre))}${mt.fecha?` · para el ${shortDate(mt.fecha)} ${mt.fecha.getFullYear()}`:''}`,
     amt:mt.objetivo?money.format(mt.objetivo):'Sin límite', build:()=>metaCtl(mt,ix)}));
-  ctlBox($('#metaTable'), rows, ['Meta',{t:'Objetivo',money:1},'Fecha límite',{t:'Ahorrado',money:1}],
+  ctlBox($('#metaTable'), rows, ['Meta',{t:'Objetivo',money:1},'Fecha límite',{t:'Al mes',money:1},{t:'Ahorrado',money:1}],
     el('div',{class:'empty',text:'Sin metas todavía. Ej.: “Viaje”, $8,000 para marzo, o “Ahorro” sin objetivo para juntar sin límite.'}));
 }
 
@@ -4574,13 +4600,13 @@ const TOUR=[
     'Gasto, Ingreso o Ahorro|: lo que apartas para tus metas no cuenta como gasto.',
     'Con ‹ ›| cambias el día si se te pasó anotar algo.']],
   [()=>tIco('M3 20h18','M6.5 20v-6','M11.5 20V5','M16.5 20v-9'),'Mira cómo vas',[
-    'Arriba| ves cuánto te alcanza al día para llegar al cierre. Toca “Ya apartamos…” para ver la cuenta.',
+    'Arriba| ves cuánto te queda libre hasta el cierre, ya sin tus pagos fijos ni tu ahorro. Toca “Ya apartamos…” para ver la cuenta.',
     'Pendiente|: tus pagos fijos y la tarjeta. Márcalos con un toque cuando los pagues.',
     'Categorías|: se ponen ámbar cerca del límite y rojas si te pasas.']],
   [()=>tIco('M17 2l4 4-4 4','M3 11V9a3 3 0 0 1 3-3h15','M7 22l-4-4 4-4','M21 13v2a3 3 0 0 1-3 3H3'),'Pagos que se repiten',[
     'Renta, Netflix, tu sueldo|: agrégalos en Presupuesto, cada semana, quincena, mes o año.',
     'Te aparecen| en Pendiente 3 días antes y los marcas con un toque.',
-    'Próximos y Registrados| guardan lo que viene y lo que ya anotaste.']],
+    'Próximos y Ya pagados| guardan lo que viene y lo que ya marcaste.']],
   [()=>tIco('M5.5 6h13A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-9A2.5 2.5 0 0 1 5.5 6z','M3 10h18','M16 15h2'),'Arma tu presupuesto',[
     'En Presupuesto| pon cuánto gastar en cada cosa, o usa “Armar mi presupuesto” y te lo sugiero.',
     'Ahorro|: crea metas y mira cuánto llevas este periodo y en total.',
@@ -4604,7 +4630,7 @@ const HELP = {
   tequeda:'Lo que te queda para gastar hasta el cierre: tu ingreso del periodo menos lo que ya gastaste y apartaste. Si todavía no registras todo lo que esperas ganar, dice “Te quedaría” en gris: es lo que te quedaría cuando te paguen. Ya con tus ingresos registrados se pinta: verde vas bien, ámbar gastas más rápido de lo que avanza el periodo, rojo ya te pasaste. Esto se cambia en ⚙ › “Te queda se calcula con”.',
   cats:'Cuánto llevas en cada categoría contra lo que le diste en tu presupuesto. Se pone ámbar cerca del límite y roja si te pasas. Toca una para ver solo sus movimientos.',
   semana:'Cuánto puedes gastar al día para llegar bien al cierre, lo que llevas de lunes a domingo (la línea punteada es lo que te toca por día) y los pagos de los próximos 7 días. No cuenta pagos fijos ni ahorro.',
-  recs:'Lo que pagas o cobras seguido (renta, Netflix, tu sueldo). Aquí salen cuando faltan 3 días o menos, o si ya pasó la fecha y no lo has registrado. “Registrar” lo anota con un toque; si el monto cambió, toca el nombre. En Próximos ves lo que viene y en Registrados lo que ya anotaste.',
+  recs:'Lo que pagas o cobras seguido (renta, Netflix, tu sueldo). Aquí salen cuando faltan 3 días o menos, o si ya pasó la fecha y no lo has registrado. “Registrar” lo anota con un toque; si el monto cambió, toca el nombre. En Próximos ves lo que viene y en Ya pagados lo que ya marcaste.',
   tc:'Lo que llevas en cada corte de tu tarjeta y la fecha límite para pagarlo sin intereses. Incluye las mensualidades de compras a meses.',
   cob:'Lo que te deben (gastos compartidos y préstamos) y lo que tú debes. Toca a una persona para marcar lo que ya te pagó o mandarle la cuenta por WhatsApp.',
   metas:'Lo que llevas juntado para cada meta. Para abonar, registra un gasto en la categoría de la meta (botón “+ Abonar”).',
